@@ -1,0 +1,259 @@
+#!/usr/bin/env python
+
+"""
+Исполняемый скрипт для запуска программы учёта финансов.
+"""
+
+import finance_tracker
+from finance_tracker.expense import Expense
+from finance_tracker.income import Income
+from finance_tracker.constants import Constants
+import argparse
+import json
+
+
+FINANCE_DATA_FILE = Constants.data_file_name.value
+
+
+def load_transactions_from_file():
+    """
+    Загружает транзакции из JSON-файла.
+
+    :return: Список транзакций.
+    """
+    try:
+        with open(FINANCE_DATA_FILE, 'r', encoding='utf-8') as file:
+            data = json.load(file)
+    except FileNotFoundError:
+        return []
+    except json.JSONDecodeError:
+        print(f"Ошибка: файл '{FINANCE_DATA_FILE}' повреждён.")
+        return []
+
+    transactions = []
+    for item in data:
+        if item['type'] == 'Расход':
+            transaction = Expense(
+                date=item['date'],
+                amount=item['amount'],
+                description=item['description'],
+                category=item['category']
+            )
+        else:
+            transaction = Income(
+                date=item['date'],
+                amount=item['amount'],
+                description=item['description'],
+                source=item['source']
+            )
+        transactions.append(transaction)
+
+    return transactions
+
+
+def save_transactions_to_file(transactions):
+    """
+    Сохраняет транзакции в JSON-файл.
+
+    :param transactions: Список транзакций.
+    :return: True, если сохранение успешно.
+    """
+    data = [transaction.to_dict() for transaction in transactions]
+    try:
+        with open(FINANCE_DATA_FILE, 'w', encoding='utf-8') as file:
+            json.dump(data, file, ensure_ascii=False, indent=2)
+        return True
+    except OSError as error:
+        print(f"Ошибка записи в файл '{FINANCE_DATA_FILE}': {error}")
+        return False
+
+
+def add_transaction(transactions, trans_type, date, amount, description, category_or_source):
+    """
+    Добавляет новую транзакцию в список.
+
+    :param transactions: Список существующих транзакций.
+    :param trans_type: Тип транзакции ('expense' или 'income').
+    :param date: Дата транзакции.
+    :param amount: Сумма транзакции.
+    :param description: Описание транзакции.
+    :param category_or_source: Категория (для расхода) или источник (для дохода).
+    :return: Кортеж (успех, обновлённый список).
+    """
+    try:
+        if trans_type == 'expense':
+            transaction = Expense(date, amount, description, category_or_source)
+        else:
+            transaction = Income(date, amount, description, category_or_source)
+        transactions.append(transaction)
+        print(f"✓ Добавлено: {transaction}")
+        return True, transactions
+    except ValueError as error:
+        print(f"Ошибка: {error}")
+        return False, transactions
+
+
+def calculate_balance(transactions):
+    """
+    Рассчитывает баланс на основе списка транзакций.
+
+    :param transactions: Список транзакций.
+    :return: Баланс (доходы минус расходы).
+    """
+    balance = 0.0
+    for transaction in transactions:
+        balance += transaction.get_amount_with_sign()
+    return balance
+
+
+def filter_by_date(transactions, start_date, end_date):
+    """
+    Фильтрует транзакции по диапазону дат.
+
+    :param transactions: Список транзакций.
+    :param start_date: Начальная дата в формате YYYY-MM-DD.
+    :param end_date: Конечная дата в формате YYYY-MM-DD.
+    :return: Отфильтрованный список транзакций.
+    """
+    filtered = []
+    for transaction in transactions:
+        if start_date <= transaction.date <= end_date:
+            filtered.append(transaction)
+    return filtered
+
+
+def create_summary(transactions):
+    """
+    Создаёт сводку по категориям расходов и источникам доходов.
+
+    :param transactions: Список транзакций.
+    :return: Словарь со сводкой.
+    """
+    summary = {
+        'expenses_by_category': {},
+        'incomes_by_source': {},
+        'total_expenses': 0.0,
+        'total_incomes': 0.0
+    }
+
+    for transaction in transactions:
+        if isinstance(transaction, Expense):
+            category = transaction.category
+            summary['expenses_by_category'][category] = summary['expenses_by_category'].get(category, 0.0) + transaction.amount
+            summary['total_expenses'] += transaction.amount
+        elif isinstance(transaction, Income):
+            source = transaction.source
+            summary['incomes_by_source'][source] = summary['incomes_by_source'].get(source, 0.0) + transaction.amount
+            summary['total_incomes'] += transaction.amount
+
+    return summary
+
+
+def display_report(transactions):
+    """
+    Выводит детальный отчёт по всем транзакциям.
+
+    :param transactions: Список транзакций.
+    """
+    if not transactions:
+        print("Нет транзакций для отображения.")
+        return
+
+    print("\n" + "=" * 80)
+    print("ДЕТАЛЬНЫЙ ОТЧЁТ")
+    print("=" * 80)
+
+    for transaction in transactions:
+        print(transaction)
+
+    balance = calculate_balance(transactions)
+    print("=" * 80)
+    print(f"БАЛАНС: {balance:.2f}")
+    print("=" * 80)
+
+
+def display_summary(transactions):
+    """
+    Выводит сводку по категориям и источникам.
+
+    :param transactions: Список транзакций.
+    """
+    summary = create_summary(transactions)
+
+    print("\n" + "=" * 80)
+    print("СВОДКА ПО КАТЕГОРИЯМ")
+    print("=" * 80)
+
+    print("\nРасходы по категориям:")
+    for category, amount in summary['expenses_by_category'].items():
+        print(f"  {category}: {amount:.2f}")
+    print(f"  Итого расходов: {summary['total_expenses']:.2f}")
+
+    print("\nДоходы по источникам:")
+    for source, amount in summary['incomes_by_source'].items():
+        print(f"  {source}: {amount:.2f}")
+    print(f"  Итого доходов: {summary['total_incomes']:.2f}")
+
+    balance = calculate_balance(transactions)
+    print(f"\nБАЛАНС: {balance:.2f}")
+    print("=" * 80)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(
+        prog='finance_tracker',
+        description='Программа для учёта расходов и доходов.',
+        epilog='Используйте подкоманды для управления финансами.'
+    )
+
+    subparsers = parser.add_subparsers(dest='command', help='Доступные команды')
+
+    add_parser = subparsers.add_parser('add', help='Добавить транзакцию')
+    add_parser.add_argument('type', type=str, choices=['expense', 'income'], help='Тип транзакции')
+    add_parser.add_argument('date', type=str, help='Дата в формате YYYY-MM-DD')
+    add_parser.add_argument('amount', type=float, help='Сумма транзакции')
+    add_parser.add_argument('description', type=str, help='Описание транзакции')
+    add_parser.add_argument('category_or_source', type=str, help='Категория или источник')
+
+    subparsers.add_parser('balance', help='Показать баланс')
+
+    filter_parser = subparsers.add_parser('filter', help='Фильтровать по дате')
+    filter_parser.add_argument('start_date', type=str, help='Начальная дата (YYYY-MM-DD)')
+    filter_parser.add_argument('end_date', type=str, help='Конечная дата (YYYY-MM-DD)')
+
+    subparsers.add_parser('summary', help='Показать сводку по категориям')
+    subparsers.add_parser('report', help='Показать детальный отчёт')
+
+    args = parser.parse_args()
+
+    transactions = load_transactions_from_file()
+
+    match args.command:
+        case 'add':
+            success, transactions = add_transaction(
+                transactions,
+                args.type,
+                args.date,
+                args.amount,
+                args.description,
+                args.category_or_source
+            )
+            if success:
+                save_transactions_to_file(transactions)
+
+        case 'balance':
+            balance = calculate_balance(transactions)
+            print(f"Баланс: {balance:.2f}")
+
+        case 'filter':
+            filtered = filter_by_date(transactions, args.start_date, args.end_date)
+            display_report(filtered)
+
+        case 'summary':
+            display_summary(transactions)
+
+        case 'report':
+            display_report(transactions)
+
+        case _:
+            parser.print_help()
