@@ -1,4 +1,4 @@
-# Finance Tracker
+# Finance_tracker
 
 Пакет Python для учёта расходов и доходов.
 
