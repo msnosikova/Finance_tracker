@@ -16,8 +16,7 @@ class Income(Transaction):
 
     Наследует от Transaction и добавляет источник дохода.
 
-    Атрибуты:
-        _source: Источник дохода (зарплата, фриланс, подарок и т.д.).
+    _source: Источник дохода (зарплата, фриланс, подарок и т.д.).
     """
 
     def __init__(self, date, amount, description, source):
