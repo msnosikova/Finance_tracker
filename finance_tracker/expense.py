@@ -16,8 +16,7 @@ class Expense(Transaction):
 
     Наследует от Transaction и добавляет категорию расхода.
 
-    Атрибуты:
-        _category: Категория расхода (еда, транспорт, развлечения и т.д.).
+    _category: Категория расхода (еда, транспорт, развлечения и т.д.).
     """
 
     def __init__(self, date, amount, description, category):
